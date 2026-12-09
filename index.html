@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Internal Marks Calculator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #f5f5f3;
+      --surface: #ffffff;
+      --ink: #18181b;
+      --ink-muted: #71717a;
+      --border-hairline: rgba(24, 24, 27, 0.09);
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    .card-surface {
+      background: var(--surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 10px 28px -16px rgba(24, 24, 27, 0.08);
+    }
+    .field-input {
+      background-color: #fafaf9;
+      border: 1px solid rgba(24, 24, 27, 0.14);
+      transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+    }
+    .field-input:hover {
+      border-color: rgba(24, 24, 27, 0.28);
+    }
+    .field-input:focus {
+      background-color: #ffffff;
+      border-color: #18181b;
+      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08);
+      outline: none;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.7;
+    }
+    .tab-btn {
+      transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    }
+    .tab-btn[aria-selected="true"] {
+      background-color: #ffffff;
+      color: #18181b;
+      box-shadow: 0 1px 3px rgba(24, 24, 27, 0.08), 0 0 0 1px rgba(24, 24, 27, 0.05);
+    }
+    .kbd-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.25rem;
+      height: 1.2rem;
+      padding: 0 0.3rem;
+      font-size: 10px;
+      font-weight: 600;
+      color: #52525b;
+      background: #ffffff;
+      border: 1px solid rgba(24, 24, 27, 0.14);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in {
+      animation: fadeSlideIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="flex min-h-screen flex-col selection:bg-zinc-900 selection:text-white">
+  <!-- Minimal Editorial Header -->
+  <header class="sticky top-0 z-30 border-b border-zinc-900/10 bg-[#f5f5f3]/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm">
+          <i data-lucide="calculator" class="h-4 w-4"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="truncate text-sm font-semibold tracking-[-0.02em] text-zinc-950 sm:text-base">
+            Internal Marks Calculator
+          </h1>
+          <p class="truncate text-[11px] font-medium text-zinc-500 tabular">
+            AAT 15 &middot; Mid 20 &middot; Attendance 5 &mdash; Total 40
+          </p>
+        </div>
+      </div>
+      <span class="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-zinc-900/10 bg-white px-3 py-1 text-[11px] font-medium text-zinc-600 tabular">
+        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+        Pass &ge; 20 / 40
+      </span>
+    </div>
+  </header>
+
+  <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      <!-- Left Column: Input Form & Output -->
+      <section class="lg:col-span-5 space-y-5">
+        <div class="card-surface rounded-2xl p-5 sm:p-6">
+          <div class="mb-5 flex items-start justify-between gap-2">
+            <div>
+              <h2 id="formHeading" class="text-[15px] font-semibold tracking-[-0.015em] text-zinc-950">Enter Subject Marks</h2>
+              <p class="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500">
+                <span>Navigate with</span>
+                <span class="kbd-key">Enter</span>
+                <span class="kbd-key">&uarr;</span>
+                <span class="kbd-key">&darr;</span>
+              </p>
+            </div>
+            <span id="editingBadge" class="hidden rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+              Editing
+            </span>
+          </div>
+
+          <div id="formErrorBanner" class="mb-4 hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800" role="alert"></div>
+
+          <form id="marksForm" novalidate class="space-y-4">
+            <!-- Subject -->
+            <div>
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="subject" class="text-xs font-semibold tracking-[-0.01em] text-zinc-700">Subject</label>
+                <span class="text-[11px] text-zinc-400">Required to save</span>
+              </div>
+              <input
+                id="subject"
+                type="text"
+                placeholder="e.g., Data Structures"
+                autocomplete="off"
+                class="calc-input field-input w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400"
+              />
+            </div>
+
+            <!-- AAT-1 & AAT-2 -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <label for="a1" class="text-xs font-semibold tracking-[-0.01em] text-zinc-700">AAT-1</label>
+                  <span class="tabular text-[11px] font-medium text-zinc-400">0–10</span>
+                </div>
+                <input
+                  id="a1"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.5"
+                  placeholder="0 – 10"
+                  class="calc-input field-input tabular w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400"
+                />
+              </div>
+              <div>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <label for="a2" class="text-xs font-semibold tracking-[-0.01em] text-zinc-700">AAT-2</label>
+                  <span class="tabular text-[11px] font-medium text-zinc-400">0–10</span>
+                </div>
+                <input
+                  id="a2"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.5"
+                  placeholder="0 – 10"
+                  class="calc-input field-input tabular w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400"
+                />
+              </div>
+            </div>
+
+            <!-- Mid-1 & Mid-2 -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <label for="m1" class="text-xs font-semibold tracking-[-0.01em] text-zinc-700">Mid-1</label>
+                  <span class="tabular text-[11px] font-medium text-zinc-400">0–30</span>
+                </div>
+                <input
+                  id="m1"
+                  type="number"
+                  min="0"
+                  max="30"
+                  step="0.5"
+                  placeholder="0 – 30"
+                  class="calc-input field-input tabular w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400"
+                />
+              </div>
+              <div>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <label for="m2" class="text-xs font-semibold tracking-[-0.01em] text-zinc-700">Mid-2</label>
+                  <span class="tabular text-[11px] font-medium text-zinc-400">0–30</span>
+                </div>
+                <input
+                  id="m2"
+                  type="number"
+                  min="0"
+                  max="30"
+                  step="0.5"
+                  placeholder="0 – 30"
+                  class="calc-input field-input tabular w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400"
+                />
+              </div>
+            </div>
+
+            <!-- Attendance % -->
+            <div>
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="att" class="text-xs font-semibold tracking-[-0.01em] text-zinc-700">Attendance (%)</label>
+                <span id="liveAttTier" class="tabular rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-500">0–100%</span>
+              </div>
+              <input
+                id="att"
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                placeholder="0 – 100"
+                class="calc-input field-input tabular w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400"
+              />
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                id="calculateBtn"
+                type="submit"
+                class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 active:scale-[0.985]"
+              >
+                <i data-lucide="calculator" class="h-4 w-4"></i>
+                <span>Calculate</span>
+              </button>
+              <button
+                id="saveBtn"
+                type="button"
+                class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-800 active:scale-[0.985]"
+              >
+                <i data-lucide="bookmark-plus" class="h-4 w-4"></i>
+                <span id="saveBtnLabel">Save Result</span>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between pt-0.5">
+              <button
+                id="clearBtn"
+                type="button"
+                class="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 transition hover:text-zinc-900"
+              >
+                <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+                <span>Clear fields</span>
+              </button>
+              <button
+                id="cancelEditBtn"
+                type="button"
+                class="hidden text-xs font-medium text-amber-700 transition hover:text-amber-900"
+              >
+                Cancel edit
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Result Output Card -->
+        <div id="resultCard" class="card-surface rounded-2xl p-5 sm:p-6">
+          <div id="resultEmpty" class="flex items-center gap-3.5 py-1">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-400">
+              <i data-lucide="gauge" class="h-5 w-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-semibold tracking-[-0.01em] text-zinc-800">Internal Marks Output</p>
+              <p class="mt-0.5 text-xs text-zinc-500">Enter your scores above to view the breakdown and eligibility.</p>
+            </div>
+          </div>
+
+          <div id="resultContent" class="hidden space-y-4 animate-in">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p id="resSubjectName" class="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">Subject</p>
+                <div class="mt-1 flex items-baseline gap-1.5 tabular">
+                  <span id="resRounded" class="text-4xl font-bold tracking-[-0.03em] text-zinc-950">0</span>
+                  <span class="text-sm font-semibold text-zinc-400">/ 40</span>
+                </div>
+                <p id="resExact" class="mt-0.5 text-xs text-zinc-500 tabular">Exact: 0.00 / 40</p>
+              </div>
+              <span id="resStatusBadge" class="inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-xs font-semibold">
+                Eligible For Externals
+              </span>
+            </div>
+
+            <!-- Score Progress Bar with 20-mark pass marker -->
+            <div>
+              <div class="mb-1.5 flex items-center justify-between text-[11px] font-medium text-zinc-400 tabular">
+                <span>0</span>
+                <span class="text-zinc-600">Pass: 20</span>
+                <span>40</span>
+              </div>
+              <div class="relative h-2 w-full overflow-hidden rounded-full bg-zinc-100">
+                <div id="resProgressBar" class="h-full rounded-full transition-all duration-300" style="width: 0%;"></div>
+                <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-zinc-900/35"></div>
+              </div>
+            </div>
+
+            <!-- Breakdown Tiles -->
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="rounded-xl border border-zinc-900/8 bg-zinc-50/80 p-3 text-center">
+                <p class="text-[11px] font-medium text-zinc-500">AAT</p>
+                <p id="resAat" class="mt-1 text-base font-bold text-zinc-900 tabular">0.00</p>
+                <p class="text-[10px] font-medium text-zinc-400 tabular">of 15</p>
+              </div>
+              <div class="rounded-xl border border-zinc-900/8 bg-zinc-50/80 p-3 text-center">
+                <p class="text-[11px] font-medium text-zinc-500">Mid</p>
+                <p id="resMid" class="mt-1 text-base font-bold text-zinc-900 tabular">0.00</p>
+                <p class="text-[10px] font-medium text-zinc-400 tabular">of 20</p>
+              </div>
+              <div class="rounded-xl border border-zinc-900/8 bg-zinc-50/80 p-3 text-center">
+                <p class="text-[11px] font-medium text-zinc-500">Attendance</p>
+                <p id="resAtd" class="mt-1 text-base font-bold text-zinc-900 tabular">0</p>
+                <p class="text-[10px] font-medium text-zinc-400 tabular">of 5</p>
+              </div>
+            </div>
+
+            <div id="resNote" class="rounded-xl border px-3.5 py-2.5 text-xs font-medium"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Saved Marks & Pass/Fail Criteria -->
+      <section class="lg:col-span-7">
+        <div class="card-surface overflow-hidden rounded-2xl">
+          <!-- Segmented Toolbar -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-900/8 bg-zinc-50/70 px-4 py-3 sm:px-5">
+            <div role="tablist" class="inline-flex rounded-xl bg-zinc-200/70 p-1">
+              <button
+                id="tabSaved"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                data-tab="saved"
+                class="tab-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-zinc-600 sm:text-[13px]"
+              >
+                <i data-lucide="list-checks" class="h-3.5 w-3.5"></i>
+                <span>Saved Marks</span>
+                <span id="savedCountPill" class="tabular rounded-md bg-zinc-900/8 px-1.5 py-0.5 text-[11px] font-bold text-zinc-700">0</span>
+              </button>
+              <button
+                id="tabCriteria"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-tab="criteria"
+                class="tab-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-zinc-600 sm:text-[13px]"
+              >
+                <i data-lucide="book-open" class="h-3.5 w-3.5"></i>
+                <span>Pass / Fail Criteria</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                id="exportImgBtn"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-2xs transition hover:bg-zinc-50 hover:text-zinc-950"
+                title="Download saved marks as PNG image"
+              >
+                <i data-lucide="image" class="h-3.5 w-3.5 text-zinc-500"></i>
+                <span>Image</span>
+              </button>
+              <button
+                id="exportPdfBtn"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900/12 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-2xs transition hover:bg-zinc-50 hover:text-zinc-950"
+                title="Download saved marks as PDF"
+              >
+                <i data-lucide="file-text" class="h-3.5 w-3.5 text-zinc-500"></i>
+                <span>PDF</span>
+              </button>
+              <button
+                id="clearAllBtn"
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-50"
+              >
+                <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                <span>Clear All</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Panel 1: Saved Marks -->
+          <div id="panelSaved" class="p-4 sm:p-5">
+            <div id="savedEmptyState" class="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300/80 bg-zinc-50/60 px-4 py-14 text-center">
+              <div class="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-500 shadow-2xs">
+                <i data-lucide="bookmark" class="h-5 w-5"></i>
+              </div>
+              <h3 class="text-sm font-semibold tracking-[-0.01em] text-zinc-900">No saved subjects yet</h3>
+              <p class="mt-1 max-w-xs text-xs leading-relaxed text-zinc-500">
+                Calculate a subject on the left and click <span class="font-semibold text-zinc-800">Save Result</span> to build your semester sheet.
+              </p>
+            </div>
+
+            <div id="savedTableWrap" class="hidden overflow-x-auto rounded-xl border border-zinc-900/10">
+              <table class="w-full text-left text-xs sm:text-[13px]">
+                <thead class="border-b border-zinc-900/8 bg-zinc-50/90 text-[10px] font-semibold uppercase tracking-[0.07em] text-zinc-500">
+                  <tr>
+                    <th class="px-3.5 py-3">Subject</th>
+                    <th class="px-2.5 py-3 text-right">AAT</th>
+                    <th class="px-2.5 py-3 text-right">Mid</th>
+                    <th class="px-2.5 py-3 text-right">Attd</th>
+                    <th class="px-3 py-3 text-right">Final</th>
+                    <th class="px-3 py-3 text-center">Status</th>
+                    <th class="px-3 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="savedTableBody" class="divide-y divide-zinc-900/6 bg-white"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Panel 2: Pass / Fail Criteria -->
+          <div id="panelCriteria" class="hidden p-4 sm:p-5 space-y-5 animate-in">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div class="rounded-xl border border-emerald-200/90 bg-emerald-50/60 p-4">
+                <div class="flex items-center gap-2 text-emerald-900">
+                  <i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-600"></i>
+                  <h3 class="text-sm font-semibold">Pass / Eligible</h3>
+                </div>
+                <p class="mt-1.5 text-xs leading-relaxed text-emerald-900/80">
+                  Total Internal Marks <strong class="tabular">&ge; 20 / 40</strong> &rarr; Eligible For Externals.
+                </p>
+              </div>
+              <div class="rounded-xl border border-rose-200/90 bg-rose-50/60 p-4">
+                <div class="flex items-center gap-2 text-rose-900">
+                  <i data-lucide="x-circle" class="h-4 w-4 text-rose-600"></i>
+                  <h3 class="text-sm font-semibold">Fail / Not Eligible</h3>
+                </div>
+                <p class="mt-1.5 text-xs leading-relaxed text-rose-900/80">
+                  Total Internal Marks <strong class="tabular">&lt; 20 / 40</strong> &rarr; Not Eligible For Externals.
+                </p>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <h3 class="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500">Marks Formula (Total = 40)</h3>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="rounded-xl border border-zinc-900/10 bg-zinc-50/70 p-4">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-zinc-900">1. AAT</span>
+                    <span class="tabular rounded-md bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-white">Max 15</span>
+                  </div>
+                  <p class="mt-1.5 text-xs text-zinc-600">Average of AAT-1 &amp; AAT-2 (each out of 10) &times; 1.5:</p>
+                  <code class="mt-2.5 block rounded-lg border border-zinc-900/10 bg-white px-2.5 py-2 font-mono text-xs text-zinc-800">
+                    ((AAT-1 + AAT-2) / 2) &times; 1.5
+                  </code>
+                </div>
+
+                <div class="rounded-xl border border-zinc-900/10 bg-zinc-50/70 p-4">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-semibold text-zinc-900">2. Mid Exams</span>
+                    <span class="tabular rounded-md bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-white">Max 20</span>
+                  </div>
+                  <p class="mt-1.5 text-xs text-zinc-600">75% of higher Mid + 25% of lower Mid (each out of 30), scaled to 20:</p>
+                  <code class="mt-2.5 block rounded-lg border border-zinc-900/10 bg-white px-2.5 py-2 font-mono text-xs text-zinc-800">
+                    (0.75 &times; Best + 0.25 &times; Other) &times; (20 / 30)
+                  </code>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-zinc-900/10 bg-zinc-50/70 p-4">
+                <div class="mb-3 flex items-center justify-between">
+                  <span class="text-sm font-semibold text-zinc-900">3. Attendance</span>
+                  <span class="tabular rounded-md bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-white">Max 5</span>
+                </div>
+                <div class="grid grid-cols-5 gap-2 text-center text-xs tabular">
+                  <div class="rounded-lg border border-emerald-200/80 bg-white p-2.5">
+                    <div class="font-medium text-zinc-600">&ge; 90%</div>
+                    <div class="mt-0.5 text-sm font-bold text-emerald-700">5</div>
+                  </div>
+                  <div class="rounded-lg border border-emerald-200/80 bg-white p-2.5">
+                    <div class="font-medium text-zinc-600">85–89%</div>
+                    <div class="mt-0.5 text-sm font-bold text-emerald-700">4</div>
+                  </div>
+                  <div class="rounded-lg border border-amber-200/80 bg-white p-2.5">
+                    <div class="font-medium text-zinc-600">80–84%</div>
+                    <div class="mt-0.5 text-sm font-bold text-amber-700">3</div>
+                  </div>
+                  <div class="rounded-lg border border-amber-200/80 bg-white p-2.5">
+                    <div class="font-medium text-zinc-600">75–79%</div>
+                    <div class="mt-0.5 text-sm font-bold text-amber-700">2</div>
+                  </div>
+                  <div class="rounded-lg border border-rose-200/80 bg-white p-2.5">
+                    <div class="font-medium text-zinc-600">&lt; 75%</div>
+                    <div class="mt-0.5 text-sm font-bold text-rose-700">0</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Developer Footer -->
+  <footer class="border-t border-zinc-900/8 bg-white/70 py-4">
+    <div class="mx-auto flex max-w-6xl items-center justify-center px-4 text-xs text-zinc-500">
+      <span>Developed by <strong class="font-semibold text-zinc-900">Paneeth Sai</strong></span>
+    </div>
+  </footer>
+
+  <!-- Confirm Clear All Modal -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-xs">
+    <div class="w-full max-w-sm rounded-2xl border border-zinc-900/10 bg-white p-5 shadow-2xl">
+      <h3 class="text-base font-semibold tracking-[-0.015em] text-zinc-950">Clear all saved marks?</h3>
+      <p class="mt-1 text-xs leading-relaxed text-zinc-500">This removes all saved subject results from this browser.</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="modalCancelBtn" type="button" class="rounded-xl border border-zinc-900/12 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50">
+          Cancel
+        </button>
+        <button id="modalConfirmBtn" type="button" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700">
+          Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="pointer-events-none fixed right-4 bottom-4 z-50 translate-y-4 opacity-0 transition-all duration-200">
+    <div id="toastInner" class="flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg sm:text-sm">
+      <span id="toastText">Saved</span>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "college_internal_marks_v1";
+
+      let savedRecords = [];
+      let editingId = null;
+      let toastTimer = null;
+
+      // DOM Elements
+      const form = document.getElementById("marksForm");
+      const subjectInput = document.getElementById("subject");
+      const a1Input = document.getElementById("a1");
+      const a2Input = document.getElementById("a2");
+      const m1Input = document.getElementById("m1");
+      const m2Input = document.getElementById("m2");
+      const attInput = document.getElementById("att");
+      const calcInputs = [subjectInput, a1Input, a2Input, m1Input, m2Input, attInput];
+
+      const liveAttTier = document.getElementById("liveAttTier");
+      const formErrorBanner = document.getElementById("formErrorBanner");
+      const formHeading = document.getElementById("formHeading");
+      const editingBadge = document.getElementById("editingBadge");
+      const saveBtn = document.getElementById("saveBtn");
+      const saveBtnLabel = document.getElementById("saveBtnLabel");
+      const clearBtn = document.getElementById("clearBtn");
+      const cancelEditBtn = document.getElementById("cancelEditBtn");
+
+      const resultEmpty = document.getElementById("resultEmpty");
+      const resultContent = document.getElementById("resultContent");
+      const resSubjectName = document.getElementById("resSubjectName");
+      const resRounded = document.getElementById("resRounded");
+      const resExact = document.getElementById("resExact");
+      const resStatusBadge = document.getElementById("resStatusBadge");
+      const resProgressBar = document.getElementById("resProgressBar");
+      const resAat = document.getElementById("resAat");
+      const resMid = document.getElementById("resMid");
+      const resAtd = document.getElementById("resAtd");
+      const resNote = document.getElementById("resNote");
+
+      const tabButtons = document.querySelectorAll(".tab-btn");
+      const panelSaved = document.getElementById("panelSaved");
+      const panelCriteria = document.getElementById("panelCriteria");
+      const savedCountPill = document.getElementById("savedCountPill");
+      const savedEmptyState = document.getElementById("savedEmptyState");
+      const savedTableWrap = document.getElementById("savedTableWrap");
+      const savedTableBody = document.getElementById("savedTableBody");
+
+      const exportImgBtn = document.getElementById("exportImgBtn");
+      const exportPdfBtn = document.getElementById("exportPdfBtn");
+      const clearAllBtn = document.getElementById("clearAllBtn");
+      const confirmModal = document.getElementById("confirmModal");
+      const modalCancelBtn = document.getElementById("modalCancelBtn");
+      const modalConfirmBtn = document.getElementById("modalConfirmBtn");
+
+      const toast = document.getElementById("toast");
+      const toastInner = document.getElementById("toastInner");
+      const toastText = document.getElementById("toastText");
+
+      // Core Formulas
+      function calcAat(a1, a2) {
+        return Number((((a1 + a2) / 2) * 1.5).toFixed(2));
+      }
+
+      function calcMid(m1, m2) {
+        const weighted = m1 > m2 ? (m1 * 0.75 + m2 * 0.25) : (m2 * 0.75 + m1 * 0.25);
+        return Number((weighted * (20 / 30)).toFixed(2));
+      }
+
+      function calcAtd(att) {
+        if (att >= 90) return 5;
+        if (att >= 85) return 4;
+        if (att >= 80) return 3;
+        if (att >= 75) return 2;
+        return 0;
+      }
+
+      function computeRecord(subject, a1, a2, m1, m2, att) {
+        const aatMarks = calcAat(a1, a2);
+        const midMarks = calcMid(m1, m2);
+        const atdMarks = calcAtd(att);
+        const total = Number((aatMarks + midMarks + atdMarks).toFixed(2));
+        const rounded = Math.round(total);
+        const eligible = total >= 20;
+        return {
+          subject: subject.trim(),
+          a1, a2, m1, m2, att,
+          aatMarks, midMarks, atdMarks,
+          total, rounded, eligible
+        };
+      }
+
+      // Storage
+      function loadRecords() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) savedRecords = parsed;
+          }
+        } catch (err) {
+          savedRecords = [];
+        }
+      }
+
+      function persistRecords() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(savedRecords));
+        } catch (err) {
+          // Ignore storage errors
+        }
+      }
+
+      // Toast
+      function showToast(message, type = "default") {
+        toastText.textContent = message;
+        toastInner.className = "flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-white shadow-lg sm:text-sm " +
+          (type === "error" ? "bg-rose-600" : type === "success" ? "bg-emerald-700" : "bg-zinc-900");
+        toast.classList.remove("opacity-0", "translate-y-4");
+        toast.classList.add("opacity-100", "translate-y-0");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add("opacity-0", "translate-y-4");
+          toast.classList.remove("opacity-100", "translate-y-0");
+        }, 2400);
+      }
+
+      // Validation
+      function showError(msg) {
+        formErrorBanner.textContent = msg;
+        formErrorBanner.classList.remove("hidden");
+      }
+
+      function clearError() {
+        formErrorBanner.textContent = "";
+        formErrorBanner.classList.add("hidden");
+      }
+
+      function readAndValidate(requireSubject) {
+        clearError();
+        const subject = subjectInput.value.trim();
+        if (requireSubject && !subject) {
+          showError("Please enter a subject name before saving.");
+          subjectInput.focus();
+          return null;
+        }
+
+        const fields = [
+          { el: a1Input, name: "AAT-1", min: 0, max: 10 },
+          { el: a2Input, name: "AAT-2", min: 0, max: 10 },
+          { el: m1Input, name: "Mid-1", min: 0, max: 30 },
+          { el: m2Input, name: "Mid-2", min: 0, max: 30 },
+          { el: attInput, name: "Attendance %", min: 0, max: 100 }
+        ];
+
+        const nums = {};
+        for (const f of fields) {
+          const str = f.el.value.trim();
+          if (str === "") {
+            showError(`Please enter ${f.name}.`);
+            f.el.focus();
+            return null;
+          }
+          const val = Number(str);
+          if (Number.isNaN(val) || val < f.min || val > f.max) {
+            showError(`${f.name} must be between ${f.min} and ${f.max}.`);
+            f.el.focus();
+            return null;
+          }
+          nums[f.el.id] = val;
+        }
+
+        return computeRecord(subject || "Subject", nums.a1, nums.a2, nums.m1, nums.m2, nums.att);
+      }
+
+      // Render Output
+      function renderResult(rec) {
+        resultEmpty.classList.add("hidden");
+        resultContent.classList.remove("hidden");
+
+        resSubjectName.textContent = rec.subject;
+        resRounded.textContent = rec.rounded;
+        resExact.textContent = `Exact: ${rec.total.toFixed(2)} / 40`;
+        resAat.textContent = rec.aatMarks.toFixed(2);
+        resMid.textContent = rec.midMarks.toFixed(2);
+        resAtd.textContent = rec.atdMarks;
+
+        const pct = Math.min(100, Math.max(0, (rec.total / 40) * 100));
+        resProgressBar.style.width = pct + "%";
+
+        if (rec.eligible) {
+          resStatusBadge.textContent = "Eligible For Externals";
+          resStatusBadge.className = "inline-flex shrink-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800";
+          resProgressBar.className = "h-full rounded-full bg-emerald-600 transition-all duration-300";
+          if (rec.att < 75) {
+            resNote.className = "rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-medium text-amber-900";
+            resNote.textContent = `Marks pass (>= 20), but attendance is ${rec.att}% (< 75%).`;
+          } else {
+            resNote.className = "rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3.5 py-2.5 text-xs font-medium text-emerald-900";
+            resNote.textContent = `Pass — ${(rec.total - 20).toFixed(2)} marks above the 20-mark eligibility threshold.`;
+          }
+        } else {
+          resStatusBadge.textContent = "Not Eligible For Externals";
+          resStatusBadge.className = "inline-flex shrink-0 items-center rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800";
+          resProgressBar.className = "h-full rounded-full bg-rose-600 transition-all duration-300";
+          resNote.className = "rounded-xl border border-rose-200/80 bg-rose-50/60 px-3.5 py-2.5 text-xs font-medium text-rose-900";
+          resNote.textContent = `Fail — ${(20 - rec.total).toFixed(2)} marks short of the 20-mark eligibility threshold.`;
+        }
+      }
+
+      function updateLiveAttBadge() {
+        const str = attInput.value.trim();
+        if (str === "") {
+          liveAttTier.textContent = "0–100%";
+          liveAttTier.className = "tabular rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-500";
+          return;
+        }
+        const val = Number(str);
+        if (Number.isNaN(val) || val < 0 || val > 100) {
+          liveAttTier.textContent = "Invalid %";
+          liveAttTier.className = "tabular rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-700";
+          return;
+        }
+        const pts = calcAtd(val);
+        liveAttTier.textContent = `+${pts} / 5`;
+        liveAttTier.className = pts >= 4
+          ? "tabular rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
+          : pts >= 2
+          ? "tabular rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+          : "tabular rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800";
+      }
+
+      function resetForm(focusFirst = true) {
+        calcInputs.forEach(inp => { inp.value = ""; });
+        clearError();
+        updateLiveAttBadge();
+        editingId = null;
+        formHeading.textContent = "Enter Subject Marks";
+        editingBadge.classList.add("hidden");
+        saveBtnLabel.textContent = "Save Result";
+        cancelEditBtn.classList.add("hidden");
+        resultContent.classList.add("hidden");
+        resultEmpty.classList.remove("hidden");
+        if (focusFirst) subjectInput.focus();
+      }
+
+      function startEdit(id) {
+        const rec = savedRecords.find(r => r.id === id);
+        if (!rec) return;
+        editingId = id;
+        subjectInput.value = rec.subject;
+        a1Input.value = rec.a1;
+        a2Input.value = rec.a2;
+        m1Input.value = rec.m1;
+        m2Input.value = rec.m2;
+        attInput.value = rec.att;
+        updateLiveAttBadge();
+        clearError();
+        formHeading.textContent = "Edit Saved Subject";
+        editingBadge.classList.remove("hidden");
+        saveBtnLabel.textContent = "Update";
+        cancelEditBtn.classList.remove("hidden");
+        renderResult(rec);
+        subjectInput.focus();
+      }
+
+      function deleteRecord(id) {
+        savedRecords = savedRecords.filter(r => r.id !== id);
+        if (editingId === id) resetForm(false);
+        persistRecords();
+        renderTable();
+        showToast("Subject removed");
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function renderTable() {
+        savedCountPill.textContent = savedRecords.length;
+        if (savedRecords.length === 0) {
+          savedEmptyState.classList.remove("hidden");
+          savedTableWrap.classList.add("hidden");
+          savedTableBody.innerHTML = "";
+          return;
+        }
+
+        savedEmptyState.classList.add("hidden");
+        savedTableWrap.classList.remove("hidden");
+
+        savedTableBody.innerHTML = savedRecords.map(r => {
+          const statusHtml = r.eligible
+            ? `<span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">Eligible</span>`
+            : `<span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800">Not Eligible</span>`;
+          return `
+            <tr class="transition hover:bg-zinc-50/80">
+              <td class="px-3.5 py-3">
+                <div class="font-semibold text-zinc-900">${escapeHtml(r.subject)}</div>
+                <div class="mt-0.5 text-[11px] text-zinc-400 tabular">AAT ${r.a1}, ${r.a2} &middot; Mid ${r.m1}, ${r.m2} &middot; ${r.att}%</div>
+              </td>
+              <td class="px-2.5 py-3 text-right font-medium text-zinc-700 tabular">${r.aatMarks.toFixed(2)}</td>
+              <td class="px-2.5 py-3 text-right font-medium text-zinc-700 tabular">${r.midMarks.toFixed(2)}</td>
+              <td class="px-2.5 py-3 text-right font-medium text-zinc-700 tabular">${r.atdMarks}</td>
+              <td class="px-3 py-3 text-right tabular">
+                <span class="font-bold text-zinc-950">${r.rounded}</span><span class="text-zinc-400">/40</span>
+                <div class="text-[10px] text-zinc-400">${r.total.toFixed(2)}</div>
+              </td>
+              <td class="px-3 py-3 text-center">${statusHtml}</td>
+              <td class="px-3 py-3 text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-action="edit" data-id="${escapeHtml(r.id)}" class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900" title="Edit">
+                    <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
+                  </button>
+                  <button type="button" data-action="delete" data-id="${escapeHtml(r.id)}" class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600" title="Delete">
+                    <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function switchTab(tabName) {
+        tabButtons.forEach(btn => {
+          btn.setAttribute("aria-selected", String(btn.dataset.tab === tabName));
+        });
+        panelSaved.classList.toggle("hidden", tabName !== "saved");
+        panelCriteria.classList.toggle("hidden", tabName !== "criteria");
+      }
+
+      // Minimal Export Helpers (Essential Details Only -> PNG & PDF)
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function buildReportCanvas() {
+        const scale = 2;
+        const width = 820;
+        const pad = 32;
+        const headerH = 52;
+        const tableHeaderH = 40;
+        const rowH = 44;
+        const footerH = 38;
+        const height = pad + headerH + tableHeaderH + (savedRecords.length * rowH) + footerH + pad;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+
+        let y = pad;
+        ctx.fillStyle = "#18181b";
+        ctx.font = "700 20px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+        ctx.fillText("Internal Marks", pad, y + 24);
+
+        y += headerH;
+
+        const tableW = width - pad * 2;
+        const cols = [
+          { label: "SUBJECT", x: pad + 14, align: "left" },
+          { label: "AAT (/15)", x: pad + 355, align: "right" },
+          { label: "MID (/20)", x: pad + 445, align: "right" },
+          { label: "ATTD (/5)", x: pad + 535, align: "right" },
+          { label: "FINAL (/40)", x: pad + 635, align: "right" },
+          { label: "STATUS", x: pad + tableW - 14, align: "right" }
+        ];
+
+        drawRoundedRect(ctx, pad, y, tableW, tableHeaderH, 8);
+        ctx.fillStyle = "#f4f4f5";
+        ctx.fill();
+
+        ctx.fillStyle = "#52525b";
+        ctx.font = "700 11px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+        cols.forEach(c => {
+          ctx.textAlign = c.align;
+          ctx.fillText(c.label, c.x, y + 24);
+        });
+        ctx.textAlign = "left";
+        y += tableHeaderH;
+
+        savedRecords.forEach((r, idx) => {
+          if (idx % 2 === 1) {
+            ctx.fillStyle = "#fafafa";
+            ctx.fillRect(pad, y, tableW, rowH);
+          }
+
+          ctx.strokeStyle = "#e4e4e7";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pad, y + rowH);
+          ctx.lineTo(pad + tableW, y + rowH);
+          ctx.stroke();
+
+          const midY = y + 27;
+          const subName = r.subject.length > 32 ? r.subject.slice(0, 31) + "…" : r.subject;
+          ctx.fillStyle = "#18181b";
+          ctx.font = "600 13px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText(subName, cols[0].x, midY);
+
+          ctx.fillStyle = "#3f3f46";
+          ctx.font = "500 13px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(r.aatMarks.toFixed(2), cols[1].x, midY);
+          ctx.fillText(r.midMarks.toFixed(2), cols[2].x, midY);
+          ctx.fillText(String(r.atdMarks), cols[3].x, midY);
+
+          ctx.fillStyle = "#18181b";
+          ctx.font = "700 13px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+          ctx.fillText(`${r.rounded} / 40`, cols[4].x, midY);
+
+          const statusText = r.eligible ? "Eligible" : "Not Eligible";
+          const pillW = r.eligible ? 72 : 90;
+          const pillH = 22;
+          const pillX = cols[5].x - pillW;
+          const pillY = y + (rowH - pillH) / 2;
+          drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
+          ctx.fillStyle = r.eligible ? "#ecfdf5" : "#fff1f2";
+          ctx.fill();
+
+          ctx.fillStyle = r.eligible ? "#065f46" : "#9f1239";
+          ctx.font = "700 11px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(statusText, pillX + pillW / 2, pillY + 15);
+          ctx.textAlign = "left";
+
+          y += rowH;
+        });
+
+        ctx.fillStyle = "#a1a1aa";
+        ctx.font = "500 11px Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Developed by Paneeth Sai", width / 2, y + 28);
+        ctx.textAlign = "left";
+
+        return canvas;
+      }
+
+      function exportAsImage() {
+        if (savedRecords.length === 0) {
+          showToast("Save at least one subject to export", "error");
+          return;
+        }
+        const canvas = buildReportCanvas();
+        const link = document.createElement("a");
+        link.download = "internal-marks-report.png";
+        link.href = canvas.toDataURL("image/png");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast("Exported marks as PNG image", "success");
+      }
+
+      function exportAsPdf() {
+        if (savedRecords.length === 0) {
+          showToast("Save at least one subject to export", "error");
+          return;
+        }
+        const canvas = buildReportCanvas();
+        if (window.jspdf && window.jspdf.jsPDF) {
+          const { jsPDF } = window.jspdf;
+          const imgData = canvas.toDataURL("image/png");
+          const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+          const pageW = pdf.internal.pageSize.getWidth();
+          const pageH = pdf.internal.pageSize.getHeight();
+          const margin = 10;
+          const maxW = pageW - margin * 2;
+          const maxH = pageH - margin * 2;
+          let renderW = maxW;
+          let renderH = (canvas.height * renderW) / canvas.width;
+          if (renderH > maxH) {
+            renderH = maxH;
+            renderW = (canvas.width * renderH) / canvas.height;
+          }
+          const offsetX = (pageW - renderW) / 2;
+          pdf.addImage(imgData, "PNG", offsetX, margin, renderW, renderH);
+          pdf.save("internal-marks-report.pdf");
+          showToast("Exported marks as PDF", "success");
+        } else {
+          window.print();
+        }
+      }
+
+      // Events
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const rec = readAndValidate(false);
+        if (!rec) return;
+        renderResult(rec);
+      });
+
+      saveBtn.addEventListener("click", () => {
+        const rec = readAndValidate(true);
+        if (!rec) return;
+        renderResult(rec);
+
+        if (editingId) {
+          savedRecords = savedRecords.map(item => item.id === editingId ? { ...rec, id: editingId } : item);
+          persistRecords();
+          renderTable();
+          showToast(`Updated "${rec.subject}"`, "success");
+          resetForm(true);
+        } else {
+          savedRecords.unshift({ ...rec, id: "sub_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6) });
+          persistRecords();
+          renderTable();
+          showToast(`Saved "${rec.subject}" (${rec.rounded}/40)`, "success");
+          switchTab("saved");
+        }
+      });
+
+      clearBtn.addEventListener("click", () => resetForm(true));
+      cancelEditBtn.addEventListener("click", () => resetForm(true));
+      attInput.addEventListener("input", updateLiveAttBadge);
+
+      calcInputs.forEach((input, index) => {
+        input.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowDown" || event.key === "Enter") {
+            event.preventDefault();
+            if (index < calcInputs.length - 1) {
+              calcInputs[index + 1].focus();
+            } else {
+              const rec = readAndValidate(false);
+              if (rec) renderResult(rec);
+            }
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            if (index > 0) calcInputs[index - 1].focus();
+          }
+        });
+      });
+
+      tabButtons.forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      savedTableBody.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn) return;
+        if (btn.dataset.action === "edit") startEdit(btn.dataset.id);
+        else if (btn.dataset.action === "delete") deleteRecord(btn.dataset.id);
+      });
+
+      exportImgBtn.addEventListener("click", exportAsImage);
+      exportPdfBtn.addEventListener("click", exportAsPdf);
+
+      clearAllBtn.addEventListener("click", () => {
+        if (savedRecords.length === 0) {
+          showToast("No saved marks to clear");
+          return;
+        }
+        confirmModal.classList.remove("hidden");
+        confirmModal.classList.add("flex");
+      });
+
+      modalCancelBtn.addEventListener("click", () => {
+        confirmModal.classList.add("hidden");
+        confirmModal.classList.remove("flex");
+      });
+
+      modalConfirmBtn.addEventListener("click", () => {
+        savedRecords = [];
+        persistRecords();
+        if (editingId) resetForm(false);
+        renderTable();
+        confirmModal.classList.add("hidden");
+        confirmModal.classList.remove("flex");
+        showToast("Cleared all saved marks");
+      });
+
+      confirmModal.addEventListener("click", (e) => {
+        if (e.target === confirmModal) {
+          confirmModal.classList.add("hidden");
+          confirmModal.classList.remove("flex");
+        }
+      });
+
+      // Init
+      loadRecords();
+      renderTable();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
